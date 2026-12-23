@@ -1,0 +1,4 @@
+- insert:
+    - id: plan-toggle
+      name: dsh-plan-toggle
+      config: {}

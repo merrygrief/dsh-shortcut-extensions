@@ -3,7 +3,7 @@
   "version": "1.4.3",
   "type": "module",
   "scripts": {
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs && node --test scripts/plan-toggle.test.mjs"
   },
   "description": "Shortcut Extensions: a toggleable registry of quick-switch shortcut commands (model palette with pins, session palette with prompt preview and archived restore, recency-ordered session cycling, find-next-answered jump, focus composer, fixed three-step permission cycling) with a sidebar control panel and a custom command editor.",
   "keywords": [

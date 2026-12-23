@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const read = path => readFileSync(new URL('../plan-toggle/' + path, import.meta.url), 'utf8');
+const source = read('client.js');
+const success = { ok: true, value: { result: { kind: 'success' } } };
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+// Expose private functions only inside the test VM; no runtime test exports.
+function setup() {
+  let api, module, timer;
+  const window = { __ModuleLoader__: { load(m) { module = m; } } };
+  const sandbox = { window, AbortController, setTimeout(fn) { timer = fn; }, clearTimeout() {} };
+  runInNewContext(source, sandbox);
+  assert.equal(module.id, JSON.parse(read('package.json')).name);
+  runInNewContext(source.replace('    return {\n      inject:',
+    '    window.api = { controller, effective, focusedCard }; return {\n      inject:'), sandbox);
+  const plugin = module.factory(() => ({}));
+  api = window.api;
+  const calls = [], errors = [], refresh = [];
+  const byId = { A: { retainedBy: { mainView: 1 } }, B: { retainedBy: { mainView: 0 } } };
+  const ctx = {
+    sessions: { list: { getSnapshot: () => ({ byId }) }, async refreshProjections(id) { refresh.push(id); } },
+    remote: { commands: { execute(id, line, files, signal) {
+      assert.equal(last.prevented, true);
+      return new Promise((resolve, reject) => calls.push({ id, line, files, signal, resolve, reject }));
+    } } }
+  };
+  const view = { conversationVariant: 'main', conversationSession: 'A' };
+  const card = { closest: () => ({ dataset: view }) };
+  const keys = api.controller(ctx, e => e.outside ? undefined : card);
+  function bind(mode, allowed = true) {
+    const id = view.conversationSession;
+    keys.bind(card, { id, mode, allowed, error: value => { if (value) errors.push(id); } });
+  }
+  bind(false);
+  let last;
+  function press(extra = {}) {
+    last = { key: 'Tab', shiftKey: true, cancelable: true, prevented: false,
+      preventDefault() { this.prevented = true; }, ...extra };
+    keys.keydown(last);
+    return last.prevented;
+  }
+  return { ...api, plugin, window, ctx, byId, keys, press, bind, calls, errors, refresh, view, timeout: () => timer() };
+}
+
+test('native effective target includes queued entry and cancellation', () => {
+  const { effective } = setup();
+  for (const plan of [undefined, null, {}, { active: true }]) assert.equal(effective(plan), undefined);
+  for (const active of [true, false]) for (const pending of [true, false])
+    assert.equal(effective({ active, pending }), active !== pending);
+});
+
+test('only the exact cancellable gesture in the active main seat is claimed', () => {
+  const { press, calls, bind, view, byId } = setup();
+  for (const extra of [{ key: 'T' }, { shiftKey: false }, { ctrlKey: true }, { altKey: true },
+    { metaKey: true }, { isComposing: true }, { keyCode: 229 }, { cancelable: false },
+    { defaultPrevented: true }, { outside: true }]) assert.equal(press(extra), false);
+  bind(undefined); assert.equal(press(), false);
+  bind(false, false); assert.equal(press(), false);
+  bind(false); view.conversationVariant = 'embedded'; assert.equal(press(), false);
+  view.conversationVariant = 'main'; view.conversationSession = 'B'; assert.equal(press(), false);
+  bind(true); assert.equal(press(), false);
+  delete byId.B; assert.equal(press(), false);
+  assert.equal(calls.length, 0);
+});
+
+test('repeat, RPC-first, projection-first and manual changes', async () => {
+  const { press, calls, bind } = setup();
+  assert.ok(press({ repeat: true })); assert.equal(calls.length, 0);
+  assert.ok(press()); assert.ok(press()); assert.equal(calls.length, 1);
+  assert.equal(calls[0].files.length, 0);
+  calls[0].resolve(success); await tick(); press(); assert.equal(calls.length, 1);
+  bind(true); press(); bind(false); press(); assert.equal(calls.length, 2);
+  calls[1].resolve(success); await tick(); bind(true); press();
+  assert.deepEqual(calls.map(c => c.line), ['/plan', '/plan off', '/plan off']);
+});
+
+test('late A failure cannot affect B or release its lock', async () => {
+  const { press, calls, bind, byId, view, errors, refresh } = setup();
+  press(); byId.A.retainedBy.mainView = 0; byId.B.retainedBy.mainView = 1;
+  view.conversationSession = 'B'; bind(true); press();
+  calls[0].reject(Error('offline')); await tick(); press();
+  assert.deepEqual(calls.map(c => c.id), ['A', 'B']);
+  assert.deepEqual(errors, []); assert.deepEqual(refresh, ['A']);
+});
+
+test('rejection, missing command, business failure and timeout release once', async () => {
+  const { press, calls, errors, timeout, refresh } = setup();
+  for (const response of [{ ok: false }, { ok: true }, { ok: true, value: { result: { kind: 'error' } } }]) {
+    press(); calls.at(-1).resolve(response); await tick();
+  }
+  press(); calls[3].reject(Error('offline')); await tick();
+  press(); timeout(); assert.ok(calls[4].signal.aborted); press();
+  calls[4].resolve(success); await tick(); press();
+  assert.equal(calls.length, 6); assert.equal(errors.length, 5); assert.deepEqual(refresh, errors);
+});
+
+test('cleanup aborts pending work and detaches the same capture callback', async () => {
+  const { keys, press, calls, errors, plugin, ctx, window } = setup();
+  press(); keys.dispose(); calls[0].reject(Error('disposed')); await tick();
+  assert.ok(calls[0].signal.aborted); assert.deepEqual(errors, []);
+  const listeners = new Set(), disposers = [];
+  window.addEventListener = (type, fn, opts) => {
+    assert.equal(type, 'keydown'); assert.ok(opts.capture); assert.equal(opts.passive, false); listeners.add(fn);
+  };
+  window.removeEventListener = (_, fn, capture) => { assert.ok(capture); listeners.delete(fn); };
+  ctx.effect = fn => disposers.push(fn());
+  ctx.locale = { register: () => () => {} }; ctx.slots = { inject() {} };
+  for (let i = 0; i < 2; i++) {
+    plugin.apply(ctx); assert.equal(listeners.size, 1);
+    disposers.splice(0).forEach(fn => fn()); assert.equal(listeners.size, 0);
+  }
+});
