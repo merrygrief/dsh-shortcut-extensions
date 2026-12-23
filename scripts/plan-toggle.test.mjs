@@ -98,19 +98,58 @@ test('rejection, missing command, business failure and timeout release once', as
   assert.equal(calls.length, 6); assert.equal(errors.length, 5); assert.deepEqual(refresh, errors);
 });
 
-test('cleanup aborts pending work and detaches the same capture callback', async () => {
-  const { keys, press, calls, errors, plugin, ctx, window } = setup();
-  press(); keys.dispose(); calls[0].reject(Error('disposed')); await tick();
-  assert.ok(calls[0].signal.aborted); assert.deepEqual(errors, []);
-  const listeners = new Set(), disposers = [];
+function catalog(ctx, window) {
+  const rows = new Map(), disposers = [], listeners = new Set();
+  let locale = 'zh', dictionaries;
+  ctx.locale = {
+    register(ns, values) { dictionaries = values; return () => { dictionaries = undefined; }; },
+    bind: () => key => dictionaries[locale][key]
+  };
+  ctx.shortcuts = { registerFixed(row) {
+    assert.ok(!rows.has(row.id));
+    rows.set(row.id, row);
+    return () => rows.delete(row.id);
+  } };
+  ctx.effect = fn => disposers.push(fn());
+  ctx.slots = { inject() {} };
   window.addEventListener = (type, fn, opts) => {
     assert.equal(type, 'keydown'); assert.ok(opts.capture); assert.equal(opts.passive, false); listeners.add(fn);
   };
   window.removeEventListener = (_, fn, capture) => { assert.ok(capture); listeners.delete(fn); };
-  ctx.effect = fn => disposers.push(fn());
-  ctx.locale = { register: () => () => {} }; ctx.slots = { inject() {} };
+  return { rows, listeners, language: id => { locale = id; },
+    unload: () => disposers.splice(0).reverse().forEach(fn => fn()) };
+}
+
+test('fixed reference follows locale and accepts bilingual and keycap searches', () => {
+  const { plugin, ctx, window } = setup();
+  const host = catalog(ctx, window);
+  plugin.apply(ctx);
+  const row = host.rows.get('plan-toggle.toggle');
+  assert.equal(row.group, 'input');
+  assert.deepEqual([...row.keys], ['Shift', 'Tab']);
+  assert.deepEqual(JSON.parse(JSON.stringify(row.bindings)), [{ code: 'Tab', modifiers: ['shift'] }]);
+  const deck = read('../client.js');
+  const matches = runInNewContext(deck.slice(deck.indexOf('function subsequence('), deck.indexOf('function matchScore(')) +
+    deck.slice(deck.indexOf('function matchesReference('), deck.indexOf('function SystemTab(')) + '\nmatchesReference');
+  for (const locale of ['zh', 'en']) {
+    host.language(locale);
+    const entry = { ...row, label: row.label() };
+    assert.match(entry.label, locale === 'zh' ? /切换计划模式/ : /Toggle plan mode/);
+    for (const query of ['', '计划模式', 'PLAN MODE', 'Shift+Tab', 'shift + tab', 'Shift Tab', 'shifttab'])
+      assert.ok(matches(entry, query), query);
+    assert.ok(!matches(entry, '权限'));
+    assert.ok(!matches({ id: 'other', label: 'Stop', keys: ['Esc'] }, '计划模式'));
+  }
+  host.unload();
+});
+
+test('cleanup aborts pending work and detaches the same capture callback', async () => {
+  const { keys, press, calls, errors, plugin, ctx, window } = setup();
+  press(); keys.dispose(); calls[0].reject(Error('disposed')); await tick();
+  assert.ok(calls[0].signal.aborted); assert.deepEqual(errors, []);
+  const { rows, listeners, unload } = catalog(ctx, window);
   for (let i = 0; i < 2; i++) {
-    plugin.apply(ctx); assert.equal(listeners.size, 1);
-    disposers.splice(0).forEach(fn => fn()); assert.equal(listeners.size, 0);
+    plugin.apply(ctx); assert.equal(listeners.size, 1); assert.equal(rows.size, 1);
+    unload(); assert.equal(listeners.size, 0); assert.equal(rows.size, 0);
   }
 });

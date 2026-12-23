@@ -19,7 +19,9 @@ window.__ModuleLoader__.load({
       'panel.subtitle': '已注册的快捷指令 · 可开关 · 键位跟随 设置 → 快捷键',
       'panel.commands': '指令',
       'panel.search': '搜索指令',
-      'panel.empty': '没有匹配的指令',
+      'system.search': '搜索名称或按键',
+      'panel.empty': '没有匹配的指令。固定快捷键请到「快捷键速查」查看。',
+      'system.empty': '没有匹配的快捷键',
       'panel.allOn': '全部开启',
       'panel.allOff': '全部关闭',
       'panel.enabled': '已启用',
@@ -137,7 +139,9 @@ window.__ModuleLoader__.load({
       'panel.subtitle': 'Registered shortcut commands · toggleable · keys follow Settings → Shortcuts',
       'panel.commands': 'Commands',
       'panel.search': 'Search commands',
-      'panel.empty': 'No matching commands',
+      'system.search': 'Search names or keys',
+      'panel.empty': 'No matching commands. See Shortcut reference for fixed shortcuts.',
+      'system.empty': 'No matching shortcuts',
       'panel.allOn': 'Enable all',
       'panel.allOff': 'Disable all',
       'panel.enabled': 'On',
@@ -2148,13 +2152,16 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (sessionId === undefined) { setState({ branch: null, detached: false }); return undefined; }
         let cancelled = false;
-        readGitBranch(ctx, sessionId).then((value) => { if (!cancelled) setState(value); });
+        readGitBranch(ctx, sessionId).then((value) => {
+          if (!cancelled) setState({ ...value, sessionId, repoPath });
+        });
         return () => { cancelled = true; };
-      }, [ctx, sessionId]);
+      }, [ctx, sessionId, repoPath]);
 
       useEffect(() => watchRepoStatus(repoPath), [repoPath]);
 
-      const branch = state.branch;
+      // Never show the previous workspace's HEAD while the new read is pending.
+      const branch = state.sessionId === sessionId && state.repoPath === repoPath ? state.branch : null;
       const ahead = Number(status?.ahead) || 0;
       const behind = Number(status?.behind) || 0;
       const canSync = Boolean(repoPath && branch && !state.detached);
@@ -2363,6 +2370,18 @@ window.__ModuleLoader__.load({
           }, t('custom.cancel'))));
     }
 
+    function matchesReference(row, query) {
+      const q = (query ?? '').trim().toLowerCase();
+      if (!q) return true;
+      // The fixed catalog exposes only the current locale's label.
+      const aliases = row.id === 'plan-toggle.toggle' ? '切换计划模式 消息输入框 toggle plan mode message composer' : '';
+      const keys = row.keys ?? [];
+      const hay = `${row.label ?? ''} ${keys.join('')}`.toLowerCase();
+      return aliases.includes(q) || hay.includes(q) || subsequence(q, hay) ||
+        keys.join('+').toLowerCase().includes(q.replace(/\s*\+\s*/g, '+')) ||
+        keys.join(' ').toLowerCase().includes(q);
+    }
+
     /** Host shortcut catalog with device-local rebind/reset through ctx.shortcuts.edit. */
     function SystemTab({ ctx, t, query }) {
       const shortcutRows = useShortcutRows(ctx);
@@ -2399,16 +2418,13 @@ window.__ModuleLoader__.load({
         // The host catalog also lists this plugin's own commands; the reference
         // tab shows host/system commands only (the deck tab owns ours).
         const rows = (shortcutRows ?? []).filter((row) => !row.id.startsWith('shortcut-ext.'));
-        const qq = (query ?? '').trim().toLowerCase();
-        if (qq === '') return rows;
-        return rows.filter((row) => {
-          const hay = `${row.label ?? ''} ${(row.keys ?? []).join('')}`.toLowerCase();
-          return hay.includes(qq) || subsequence(qq, hay);
-        });
+        return rows.filter(row => matchesReference(row, query));
       }, [shortcutRows, query]);
+      const visibleFixed = fixedRows.filter(row => matchesReference(row, query));
 
       return h(React.Fragment, null,
         h('div', { className: 'dqs-rows' },
+          !sysRows.length && !visibleFixed.length && h('div', { className: 'dqs-emptyState' }, t('system.empty')),
           sysRows.map((row) => {
             return h('div', { key: row.id, className: 'dqs-sysRow' },
               h('span', { className: 'dqs-sysLabel' }, row.label),
@@ -2434,9 +2450,9 @@ window.__ModuleLoader__.load({
                 ? h('span', { className: 'dqs-editorError' }, sysIssues[row.id])
                 : null);
           }),
-          fixedRows.map((row) => {
+          visibleFixed.map((row) => {
             return h('div', { key: row.id, className: 'dqs-sysRow' },
-              h('span', { className: 'dqs-sysLabel' }, row.label),
+              h('span', { className: 'dqs-sysLabel', title: row.label }, row.label),
               h('span', { className: 'dqs-cmdKeys' },
                 (row.keys ?? []).map((cap, index) => {
                   return h('span', { key: index, className: 'dqs-keycap' }, cap);
@@ -2486,8 +2502,8 @@ window.__ModuleLoader__.load({
             className: 'dqs-search',
             style: { marginLeft: 'auto' },
             value: query,
-            placeholder: t('panel.search'),
-            'aria-label': t('panel.search'),
+            placeholder: tab === 'system' ? t('system.search') : t('panel.search'),
+            'aria-label': tab === 'system' ? t('system.search') : t('panel.search'),
             autoComplete: 'off',
             spellCheck: false,
             onChange: (event) => setQuery(event.target.value)

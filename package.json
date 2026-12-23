@@ -1,6 +1,6 @@
 {
   "name": "dsh-shortcut-extensions",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "type": "module",
   "scripts": {
     "check": "node scripts/check.mjs && node --test scripts/plan-toggle.test.mjs"
