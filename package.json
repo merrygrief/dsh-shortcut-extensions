@@ -1,6 +1,6 @@
 {
   "name": "dsh-plan-toggle",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Toggle plan mode with Shift+Tab in the active DSH Web composer.",
   "type": "module",
@@ -17,7 +17,7 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-plan"]
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-plan", "@deepseek-ai/dsh-client-shortcuts"]
     }
   }
 }

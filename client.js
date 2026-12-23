@@ -100,12 +100,18 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'sessions', 'remote', 'remote.commands', 'locale'],
+      inject: ['slots', 'sessions', 'remote', 'remote.commands', 'locale', 'shortcuts'],
       apply(ctx) {
         const keys = controller(ctx, focusedCard);
         ctx.effect(() => ctx.locale.register('planToggle', {
-          zh: { failed: '未能确认计划模式切换，请查看当前状态。' },
-          en: { failed: 'Could not confirm plan mode. Check its current status.' }
+          zh: { shortcut: '切换计划模式（消息输入框内）', failed: '未能确认计划模式切换，请查看当前状态。' },
+          en: { shortcut: 'Toggle plan mode (message composer)', failed: 'Could not confirm plan mode. Check its current status.' }
+        }));
+        const translate = ctx.locale.bind('planToggle');
+        // Metadata only. The scoped capture handler remains the sole executor.
+        ctx.effect(() => ctx.shortcuts.registerFixed({
+          id: 'plan-toggle.toggle', group: 'input', label: () => translate('shortcut'),
+          keys: ['Shift', 'Tab'], bindings: [{ code: 'Tab', modifiers: ['shift'] }]
         }));
         function Seat({ sessionId, useProjection, useAccess, t }) {
           const ref = useRef(null);
