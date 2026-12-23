@@ -1973,6 +1973,7 @@ window.__ModuleLoader__.load({
      */
     async function syncRepository(repoPath) {
       const status = await fetchHostStatus(repoPath, true);
+      if (status.isRepository === false) return { ok: false, message: 'Not a Git repository' };
       const ahead = Number(status.ahead) || 0;
       const behind = Number(status.behind) || 0;
       if (status.detached) return { ok: false, message: 'HEAD is detached' };
@@ -2026,6 +2027,29 @@ window.__ModuleLoader__.load({
         return task;
       }
     };
+
+    // Each mount/path change probes afresh, even after a previous negative result.
+    function watchRepoStatus(repoPath) {
+      if (!repoPath) return undefined;
+      let stopped = false;
+      const tick = async () => {
+        if (stopped || document.visibilityState === 'hidden') return;
+        const status = await repoStatus.refresh(repoPath);
+        if (status?.isRepository === false) stop();
+      };
+      const timer = setInterval(tick, REPO_REFRESH_MS);
+      function stop() {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(timer);
+        document.removeEventListener('visibilitychange', tick);
+        window.removeEventListener('focus', tick);
+      }
+      document.addEventListener('visibilitychange', tick);
+      window.addEventListener('focus', tick);
+      tick();
+      return stop;
+    }
 
     function useRepoStatus(ctx, repoPath) {
       const [, tick] = useReducer((n) => n + 1, 0);
@@ -2128,25 +2152,7 @@ window.__ModuleLoader__.load({
         return () => { cancelled = true; };
       }, [ctx, sessionId]);
 
-      // Refresh quietly when the branch appears, then every REPO_REFRESH_MS
-      // while the page is visible; returning to the window refreshes at once.
-      useEffect(() => {
-        if (!repoPath) return undefined;
-        let cancelled = false;
-        const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
-        const tick = () => { if (!cancelled && visible()) repoStatus.refresh(repoPath); };
-        tick();
-        const timer = setInterval(tick, REPO_REFRESH_MS);
-        const onShow = () => tick();
-        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onShow);
-        if (typeof window !== 'undefined') window.addEventListener('focus', onShow);
-        return () => {
-          cancelled = true;
-          clearInterval(timer);
-          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onShow);
-          if (typeof window !== 'undefined') window.removeEventListener('focus', onShow);
-        };
-      }, [repoPath]);
+      useEffect(() => watchRepoStatus(repoPath), [repoPath]);
 
       const branch = state.branch;
       const ahead = Number(status?.ahead) || 0;
@@ -2170,7 +2176,7 @@ window.__ModuleLoader__.load({
           });
       };
 
-      if (!branch) return null;
+      if (!branch || status?.isRepository === false) return null;
       const marks = [];
       if (ahead > 0) marks.push(`↑${ahead}`);
       if (behind > 0) marks.push(`↓${behind}`);

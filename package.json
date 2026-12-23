@@ -21,11 +21,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BenHanks303/dsh-shortcut-extensions.git"
+    "url": "git+https://github.com/merrygrief/dsh-shortcut-extensions.git"
   },
-  "homepage": "https://github.com/BenHanks303/dsh-shortcut-extensions#readme",
+  "homepage": "https://github.com/merrygrief/dsh-shortcut-extensions#readme",
   "bugs": {
-    "url": "https://github.com/BenHanks303/dsh-shortcut-extensions/issues"
+    "url": "https://github.com/merrygrief/dsh-shortcut-extensions/issues"
   },
   "exports": {
     ".": "./index.js",

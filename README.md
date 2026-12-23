@@ -1,7 +1,7 @@
 # dsh-shortcut-extensions · 快捷键拓展
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/tag/BenHanks303/dsh-shortcut-extensions?label=release&color=3559e0)](https://github.com/BenHanks303/dsh-shortcut-extensions/releases)
+[![Fork](https://img.shields.io/badge/fork-merrygrief-3559e0)](https://github.com/merrygrief/dsh-shortcut-extensions)
 [![Platform](https://img.shields.io/badge/platform-DSH_Desktop_%7C_Web-3559e0)](https://github.com/deepseek-ai/deepseek-harness)
 
 A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) plugin that adds a keyboard-driven quick-switching layer to the DSH web/desktop UI: a model palette, a session palette with prompt preview, session cycling, find-next-answered, composer focus, and three-step permission cycling — all manageable from a sidebar control panel.
@@ -26,6 +26,8 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) plug
 
 Repository state comes from a small same-origin Host route that runs `git` via `ctx.subprocess`. While the page is visible the branch chip re-runs a quiet `git fetch` every two minutes (and immediately when the window regains focus), so ahead/behind marks stay current. Sync needs the desktop Host's git capability; without it the branch chip still shows the branch name, but syncing reports that git is unavailable.
 
+If the workspace root has no `.git` entry, the plugin stops automatic status checks after the initial probe. After `git init`, switch to another workspace and back or reload the page to check again.
+
 ## Default shortcuts (macOS desktop; Ctrl on Windows/Linux)
 
 | Command | Keys |
@@ -41,8 +43,8 @@ Every command can be rebound in **DSH Settings → Shortcuts** or in the panel's
 
 ## Install
 
-1. Clone this repository.
-2. In DSH, open **插件 (Plugins)** and install the plugin from the cloned directory.
+1. Clone this fork on the DSH host: `git clone https://github.com/merrygrief/dsh-shortcut-extensions.git`.
+2. In DSH, open **Plugins → Add plugin** and select the cloned directory, not the upstream npm package.
 3. Reload the window (Cmd+R).
 
 Requires a standard DSH web composition that includes the permission-presets plugin. Without the turn-outline projection the prompt preview shows a notice.

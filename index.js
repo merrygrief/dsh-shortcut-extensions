@@ -13,7 +13,7 @@
  * `git push`. Those need a real `git` process, which the Client cannot spawn,
  * so the route runs git through `ctx.subprocess` for the current repository.
  * It is registered with `auth: 'required'` and restricted to the owner
- * principal, and only accepts absolute directories that contain a `.git` entry.
+ * principal. Git commands only run in absolute directories with a `.git` entry.
  *
  * Permission changes are user-only authority actions, so this bundle
  * deliberately exposes no agent tool for them.
@@ -145,15 +145,20 @@ function runGit(subprocess, args, cwd, timeoutMs) {
   return promise;
 }
 
-async function isValidRepository(repoPath) {
-  if (typeof repoPath !== 'string' || repoPath === '' || !path.isAbsolute(repoPath)) return false;
+async function repositoryKind(repoPath) {
+  if (typeof repoPath !== 'string' || !path.isAbsolute(repoPath)) return 'invalid';
   try {
     const stat = await fs.stat(repoPath);
-    if (!stat.isDirectory()) return false;
-    await fs.stat(path.join(repoPath, '.git'));
-    return true;
+    if (!stat.isDirectory()) return 'invalid';
   } catch {
-    return false;
+    return 'invalid';
+  }
+  try {
+    // Linked worktrees use a file rather than a directory.
+    const marker = await fs.stat(path.join(repoPath, '.git'));
+    return marker.isDirectory() || marker.isFile() ? 'repository' : 'invalid';
+  } catch (error) {
+    return error.code === 'ENOENT' ? 'directory' : 'invalid';
   }
 }
 
@@ -233,7 +238,9 @@ function createGitHandler({ getSubprocess, getConnection }) {
       if (url.searchParams.get('op') === 'ping') { jsonResponse(res, 200, { ok: true, git: Boolean(subprocess) }); return; }
       if (url.searchParams.get('op') !== 'status') { jsonResponse(res, 400, { error: 'unsupported op' }); return; }
       const repoPath = url.searchParams.get('path');
-      if (!(await isValidRepository(repoPath))) { jsonResponse(res, 400, { error: 'invalid repository path' }); return; }
+      const kind = await repositoryKind(repoPath);
+      if (kind === 'invalid') { jsonResponse(res, 400, { error: 'invalid repository path' }); return; }
+      if (kind === 'directory') { jsonResponse(res, 200, { isRepository: false }); return; }
       const status = await readStatus(subprocess, repoPath, url.searchParams.get('fetch') === '1');
       jsonResponse(res, 200, status);
       return;
@@ -248,7 +255,7 @@ function createGitHandler({ getSubprocess, getConnection }) {
       const repoPath = body?.path;
       const op = body?.op;
       if (op !== 'pull' && op !== 'push' && op !== 'sync') { jsonResponse(res, 400, { error: 'unsupported op' }); return; }
-      if (!(await isValidRepository(repoPath))) { jsonResponse(res, 400, { error: 'invalid repository path' }); return; }
+      if (await repositoryKind(repoPath) !== 'repository') { jsonResponse(res, 400, { error: 'invalid repository path' }); return; }
 
       // One-click sync: fetch first, then fast-forward if behind, push if ahead.
       // Diverged (both sides) is reported, never merged automatically.

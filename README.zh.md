@@ -1,7 +1,7 @@
 # dsh-shortcut-extensions · 快捷键拓展
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/tag/BenHanks303/dsh-shortcut-extensions?label=release&color=3559e0)](https://github.com/BenHanks303/dsh-shortcut-extensions/releases)
+[![Fork](https://img.shields.io/badge/fork-merrygrief-3559e0)](https://github.com/merrygrief/dsh-shortcut-extensions)
 [![Platform](https://img.shields.io/badge/platform-DSH_桌面_%7C_网页-3559e0)](https://github.com/deepseek-ai/deepseek-harness)
 
 一个 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) 插件，为 DSH 网页/桌面界面增加一层**键盘驱动的快速切换**：模型面板、带提问预览的会话面板、会话循环、查找下一个已回答会话、聚焦输入框、三档权限循环——全部可以在侧栏控制面板里管理。
@@ -26,6 +26,8 @@ English documentation: [README.md](README.md)。
 
 仓库状态来自一个小型同源 Host 路由，经 `ctx.subprocess` 运行 `git`。页面可见时每两分钟静默执行一次 `git fetch`（窗口重新获得焦点时立即刷新），让领先/落后标记保持最新。同步需要桌面端 Host 的 git 能力；不具备时分支标签仍显示分支名，但同步会提示 git 不可用。
 
+如果工作区根目录没有 `.git`，插件首次检测后会停止自动查询 Git 状态。执行 `git init` 后，切换到其他工作区再切回，或刷新页面，即可重新检测。
+
 ## 默认快捷键（macOS 桌面；Windows/Linux 用 Ctrl）
 
 | 指令 | 键位 |
@@ -41,8 +43,8 @@ English documentation: [README.md](README.md)。
 
 ## 安装
 
-1. 克隆本仓库。
-2. 在 DSH 中打开 **插件** 页面，从克隆的目录安装本插件。
+1. 在运行 DSH 的环境中（例如 WSL）克隆此 Fork：`git clone https://github.com/merrygrief/dsh-shortcut-extensions.git`。
+2. 在 DSH 中打开 **插件 → 添加插件**，选择克隆的本地目录，不要使用上游同名 npm 包。
 3. 重载窗口（Cmd+R）。
 
 需要包含权限预设插件的标准 DSH web 组合。没有会话大纲投影时提问预览显示提示。
