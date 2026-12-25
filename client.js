@@ -5,6 +5,26 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const { useState, useEffect, useMemo, useRef, useReducer, useCallback, useSyncExternalStore } = React;
 
+    // Both bundles ship independently. Share the notice key, not a runtime dependency.
+    function versionNotice(ctx, label) {
+      const baseline = '0.3.0-rc.4';
+      let version;
+      try { version = ctx.modules?.manifest?.release?.version; } catch { return; }
+      if (!version || typeof version !== 'string' || version === baseline) return;
+      const key = `dsh.shortcuts.notice:${baseline}:${version}`;
+      try { if (window.localStorage.getItem(key)) return; } catch {}
+      if (document.getElementById(key)) return;
+      const note = document.createElement('div');
+      note.id = key;
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10000;pointer-events:none;background:#252830;color:white;padding:10px 16px;border-radius:8px;max-width:90vw;font-size:14px';
+      note.textContent = `DSH ${version} · ${label} ${baseline}`;
+      document.body.appendChild(note);
+      try { window.localStorage.setItem(key, '1'); } catch {}
+      const timer = setTimeout(() => note.remove(), 8000);
+      return () => { clearTimeout(timer); note.remove(); };
+    }
+
     const NS = 'shortcutExt';
     const PANEL_ID = 'shortcut-ext';
     const PIN_KEY = 'dsh.quick-switch.pinned.v1';
@@ -15,6 +35,7 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ */
 
     const zh = {
+      'versionNotice': '快捷键插件尚未在此版本验证，参考版本：',
       'panel.title': '快捷键拓展',
       'panel.subtitle': '已注册的快捷指令 · 可开关 · 键位跟随 设置 → 快捷键',
       'panel.commands': '指令',
@@ -135,6 +156,7 @@ window.__ModuleLoader__.load({
     };
 
     const en = {
+      'versionNotice': 'Shortcut plugin not verified on this release. Reference:',
       'panel.title': 'Shortcut Extensions',
       'panel.subtitle': 'Registered shortcut commands · toggleable · keys follow Settings → Shortcuts',
       'panel.commands': 'Commands',
@@ -2738,6 +2760,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'shortcut-ext: dictionaries');
         const t = ctx.locale.bind(NS);
+        ctx.effect(() => versionNotice(ctx, t('versionNotice')) || (() => {}));
         const paletteOpen = createStore(false);
         const sessionPaletteOpen = createStore(false);
         const skillPaletteOpen = createStore(false);

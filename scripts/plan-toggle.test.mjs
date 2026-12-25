@@ -9,10 +9,10 @@ const success = { ok: true, value: { result: { kind: 'success' } } };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 // Expose private functions only inside the test VM; no runtime test exports.
-function setup() {
+function setup(document) {
   let api, module, timer;
   const window = { __ModuleLoader__: { load(m) { module = m; } } };
-  const sandbox = { window, AbortController, setTimeout(fn) { timer = fn; }, clearTimeout() {} };
+  const sandbox = { window, document, AbortController, setTimeout(fn) { timer = fn; }, clearTimeout() {} };
   runInNewContext(source, sandbox);
   assert.equal(module.id, JSON.parse(read('package.json')).name);
   runInNewContext(source.replace('    return {\n      inject:',
@@ -111,7 +111,7 @@ function catalog(ctx, window) {
     return () => rows.delete(row.id);
   } };
   ctx.effect = fn => disposers.push(fn());
-  ctx.slots = { inject() {} };
+  ctx.slots = { inject() {}, register() {} };
   window.addEventListener = (type, fn, opts) => {
     assert.equal(type, 'keydown'); assert.ok(opts.capture); assert.equal(opts.passive, false); listeners.add(fn);
   };
@@ -119,6 +119,49 @@ function catalog(ctx, window) {
   return { rows, listeners, language: id => { locale = id; },
     unload: () => disposers.splice(0).reverse().forEach(fn => fn()) };
 }
+
+function noticePage() {
+  const messages = [];
+  return { messages, getElementById: () => null,
+    createElement: () => ({ style: {}, setAttribute() {}, remove() {} }),
+    body: { appendChild(node) { messages.push(node.textContent); } } };
+}
+
+test('both standalone bundles accept all versions and share the notice per release', () => {
+  const document = noticePage();
+  const storage = new Map();
+  const window = { localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) } };
+  for (const prefix of ['', '../']) {
+    const pkg = JSON.parse(read(prefix + 'package.json'));
+    assert.equal(pkg.engines?.dsh, undefined);
+    assert.ok(!Object.keys(pkg.peerDependencies || {}).some(k => /^@deepseek-ai\/dsh(-|$)/.test(k)));
+    const js = read(prefix + 'client.js');
+    const fn = js.match(/function versionNotice\(ctx, label\) \{[\s\S]*?\n    \}/)[0];
+    const notify = runInNewContext(`(${fn})`, { window, document, setTimeout() {} });
+    for (const version of [undefined, '0.3.0-rc.4', '0.3.0-rc.5', '0.3.0', '1.0.0']) {
+      notify({ modules: { manifest: { release: { version } } } }, 'Reference:');
+    }
+    assert.equal(document.messages.length, 3);
+    assert.match(document.messages[0], /0\.3\.0-rc\.5.*0\.3\.0-rc\.4/);
+  }
+});
+
+test('plan toggle loads on rc.5 without storage and yields the key without commands', () => {
+  const document = noticePage();
+  const { plugin, ctx, window } = setup(document);
+  const host = catalog(ctx, window);
+  ctx.modules = { manifest: { release: { version: '0.3.0-rc.5' } } };
+  plugin.apply(ctx);
+  assert.equal(host.listeners.size, 1);
+  assert.match(document.messages[0], /rc\.5.*rc\.4/);
+  host.unload();
+  delete ctx.remote.commands.execute;
+  plugin.apply(ctx);
+  assert.equal(host.listeners.size, 0);
+  assert.equal(host.rows.size, 0);
+  assert.match(document.messages.at(-1), /remote.commands.execute/);
+  host.unload();
+});
 
 test('fixed reference follows locale and accepts bilingual and keycap searches', () => {
   const { plugin, ctx, window } = setup();

@@ -4,6 +4,26 @@ window.__ModuleLoader__.load({
     const { createElement, useLayoutEffect, useRef, useState } = require('react');
     const slot = 'conversation.input.left';
 
+    // Both bundles ship independently. Share the notice key, not a runtime dependency.
+    function versionNotice(ctx, label) {
+      const baseline = '0.3.0-rc.4';
+      let version;
+      try { version = ctx.modules?.manifest?.release?.version; } catch { return; }
+      if (!version || typeof version !== 'string' || version === baseline) return;
+      const key = `dsh.shortcuts.notice:${baseline}:${version}`;
+      try { if (window.localStorage.getItem(key)) return; } catch {}
+      if (document.getElementById(key)) return;
+      const note = document.createElement('div');
+      note.id = key;
+      note.setAttribute('role', 'status');
+      note.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10000;pointer-events:none;background:#252830;color:white;padding:10px 16px;border-radius:8px;max-width:90vw;font-size:14px';
+      note.textContent = `DSH ${version} · ${label} ${baseline}`;
+      document.body.appendChild(note);
+      try { window.localStorage.setItem(key, '1'); } catch {}
+      const timer = setTimeout(() => note.remove(), 8000);
+      return () => { clearTimeout(timer); note.remove(); };
+    }
+
     function effective(plan) {
       if (typeof plan?.active !== 'boolean' || typeof plan.pending !== 'boolean') return undefined;
       return plan.pending ? !plan.active : plan.active;
@@ -66,7 +86,7 @@ window.__ModuleLoader__.load({
         const id = seat?.id;
         const view = card?.closest('[data-conversation-content]')?.dataset;
         if (!id || view?.conversationVariant !== 'main' || view.conversationSession !== id ||
-            !(ctx.sessions.list.getSnapshot().byId[id]?.retainedBy.mainView > 0)) return;
+            !(ctx.sessions.list.getSnapshot()?.byId?.[id]?.retainedBy?.mainView > 0)) return;
         if (pending.has(id)) return e.preventDefault();
         if (!seat.allowed || seat.mode === undefined) return;
         e.preventDefault();
@@ -104,10 +124,33 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const keys = controller(ctx, focusedCard);
         ctx.effect(() => ctx.locale.register('planToggle', {
-          zh: { shortcut: '切换计划模式（消息输入框内）', failed: '未能确认计划模式切换，请查看当前状态。' },
-          en: { shortcut: 'Toggle plan mode (message composer)', failed: 'Could not confirm plan mode. Check its current status.' }
+          zh: { versionNotice: '快捷键插件尚未在此版本验证，参考版本：', missing: '计划模式快捷键不可用，缺少接口：', shortcut: '切换计划模式（消息输入框内）', failed: '未能确认计划模式切换，请查看当前状态。' },
+          en: { versionNotice: 'Shortcut plugin not verified on this release. Reference:', missing: 'Plan shortcut unavailable. Missing API:', shortcut: 'Toggle plan mode (message composer)', failed: 'Could not confirm plan mode. Check its current status.' }
         }));
         const translate = ctx.locale.bind('planToggle');
+        ctx.effect(() => versionNotice(ctx, translate('versionNotice')) || (() => {}));
+        const missing = Object.entries({
+          'sessions.list.getSnapshot': ctx.sessions?.list?.getSnapshot,
+          'sessions.refreshProjections': ctx.sessions?.refreshProjections,
+          'remote.commands.execute': ctx.remote?.commands?.execute,
+          'shortcuts.registerFixed': ctx.shortcuts?.registerFixed,
+          'slots.inject': ctx.slots?.inject,
+          'slots.register': ctx.slots?.register
+        }).filter(([, fn]) => typeof fn !== 'function').map(([name]) => name);
+        if (missing.length) {
+          const message = `${translate('missing')} ${missing.join(', ')}`;
+          console.warn(message);
+          ctx.effect(() => {
+            const note = document.createElement('div');
+            note.setAttribute('role', 'status');
+            note.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:10000;pointer-events:none;background:#252830;color:white;padding:10px;border-radius:8px';
+            note.textContent = message;
+            document.body.appendChild(note);
+            const timer = setTimeout(() => note.remove(), 10000);
+            return () => { clearTimeout(timer); note.remove(); };
+          });
+          return;
+        }
         // Metadata only. The scoped capture handler remains the sole executor.
         ctx.effect(() => ctx.shortcuts.registerFixed({
           id: 'plan-toggle.toggle', group: 'input', label: () => translate('shortcut'),
@@ -133,7 +176,12 @@ window.__ModuleLoader__.load({
           return createElement('span', { ref, role: 'status', hidden: failed !== sessionId },
             failed === sessionId ? t('failed') : null);
         }
-        ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: 'plan-toggle', locale: 'planToggle' }, Seat));
+        function CheckedSeat(props) {
+          const absent = ['useProjection', 'useAccess'].filter(key => typeof props[key] !== 'function');
+          return absent.length ? createElement('span', { role: 'status' },
+            `${translate('missing')} ${absent.join(', ')}`) : createElement(Seat, props);
+        }
+        ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, id: 'plan-toggle', locale: 'planToggle' }, CheckedSeat));
         ctx.effect(() => {
           window.addEventListener('keydown', keys.keydown, { capture: true, passive: false });
           return () => {

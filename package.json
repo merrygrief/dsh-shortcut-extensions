@@ -16,9 +16,6 @@
   ],
   "author": "BenHanks303",
   "license": "MIT",
-  "engines": {
-    "dsh": "^0.2.2 || ^0.3.0-rc.1"
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/merrygrief/dsh-shortcut-extensions.git"

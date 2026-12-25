@@ -1,5 +1,7 @@
 # dsh-shortcut-extensions · 快捷键拓展
 
+本体和独立的 Shift+Tab 组件均不限制 DSH 安装版本。参考版本为 `0.3.0-rc.4`；其他版本首次加载时会显示兼容性提示，两包在同一浏览器站点共用提示记录。允许安装不代表已在该版本实测。
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Fork](https://img.shields.io/badge/fork-merrygrief-3559e0)](https://github.com/merrygrief/dsh-shortcut-extensions)
 [![Platform](https://img.shields.io/badge/platform-DSH_Desktop_%7C_Web-3559e0)](https://github.com/deepseek-ai/deepseek-harness)
